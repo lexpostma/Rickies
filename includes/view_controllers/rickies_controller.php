@@ -97,10 +97,13 @@ switch ($url_view) {
 		switch ($url_view) {
 			case 'latest':
 				$auto_select_rickies = 'latest';
+				break;
 			case 'latest-keynote':
 				$auto_select_rickies = 'keynote';
+				break;
 			case 'latest-annual':
 				$auto_select_rickies = 'annual';
+				break;
 		}
 		include '../includes/view_controllers/rickies_list_controller.php';
 		break;
