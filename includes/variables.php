@@ -7,6 +7,16 @@ if (getenv('ENVIRONMENT') !== false) {
 	$environment = 'debug';
 }
 
+// PHP 8 throws TypeError for array input to string functions such as trim() and ucfirst().
+// Query strings can contain nested arrays, so retain strings and flat string filter lists only.
+foreach ($_GET as $parameter => $value) {
+	if (in_array($parameter, ['host', 'status', 'pick_type', 'category'], true)) {
+		$_GET[$parameter] = is_array($value) ? array_filter($value, 'is_string') : [];
+	} elseif (!is_string($value)) {
+		unset($_GET[$parameter]);
+	}
+}
+
 // What view is requested?
 if (isset($_GET['view'])) {
 	$url_view = $_GET['view'];

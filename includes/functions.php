@@ -285,11 +285,13 @@ function close_button()
 // and what to return if it is or it not?
 function check_key($key, $array, $default = false, $sub_array = false)
 {
-	if (array_key_exists($key, $array)) {
+	// PHP 8 requires an array; Airtable may omit fields or return null values.
+	if (is_array($array) && $key !== null && isset($array[$key])) {
 		// Key exists
 		if ($sub_array !== false) {
 			// Sub array is requested
-			return $array[$key][$sub_array];
+			// Empty lookup arrays must use the default instead of emitting offset warnings.
+			return is_array($array[$key]) ? ($array[$key][$sub_array] ?? $default) : $default;
 		} else {
 			// Return the value of the existing key
 			return $array[$key];
@@ -302,6 +304,8 @@ function check_key($key, $array, $default = false, $sub_array = false)
 
 function markdown($markdown)
 {
+	// Missing optional Markdown fields must not pass null to PHP's string functions.
+	$markdown = (string) ($markdown ?? '');
 	return Parsedown::instance()
 		->setBreaksEnabled(true)
 		->text($markdown);
@@ -393,7 +397,8 @@ function no_script_banner($string = false)
 // Via https://stackoverflow.com/a/25623057
 function date_string_format()
 {
-	return '%B %e, %Y';
+	// Use date() tokens: strftime() has been deprecated since PHP 8.1.
+	return 'F j, Y';
 }
 function date_to_string_label(
 	$date,
@@ -403,12 +408,19 @@ function date_to_string_label(
 	$custom_format = false,
 	$relative = true
 ) {
+	// Native date() replaces deprecated strftime() for default, custom, and HTML formats.
 	$current = strtotime(date('Y-m-d'));
 
 	// Is date still a string that needs to be converted?
 	// Default = true, false means no conversion
 	if ($date_needs_conversion) {
-		$date = strtotime($date);
+		// Optional or invalid dates have no label; avoid null string arguments and epoch dates.
+		$date = is_string($date) && $date !== '' ? strtotime($date) : false;
+	}
+
+	// A failed conversion must not be formatted as January 1, 1970.
+	if ($date === false || $date === null) {
+		return '';
 	}
 
 	$datediff = $date - $current;
@@ -436,31 +448,31 @@ function date_to_string_label(
 		$on = 'on ';
 		$air_string = 'Airs ' . $on;
 		if ($custom_format) {
-			$date_output = strftime($custom_format, $date);
+			$date_output = date($custom_format, $date);
 		} else {
-			$date_output = strftime(date_string_format(), $date);
+			$date_output = date(date_string_format(), $date);
 		}
 	} else {
 		// Past before yesterday
 		$on = 'on ';
 		$air_string = 'Aired ' . $on;
 		if ($custom_format) {
-			$date_output = strftime($custom_format, $date);
+			$date_output = date($custom_format, $date);
 		} else {
-			$date_output = strftime(date_string_format(), $date);
+			$date_output = date(date_string_format(), $date);
 		}
 	}
 
 	if (!$relative) {
 		if ($custom_format) {
-			$date_output = strftime($custom_format, $date);
+			$date_output = date($custom_format, $date);
 		} else {
-			$date_output = strftime(date_string_format(), $date);
+			$date_output = date(date_string_format(), $date);
 		}
 	}
 
 	if ($html_time) {
-		$output = '<time datetime="' . strftime('%Y-%m-%d', $date) . '">';
+		$output = '<time datetime="' . date('Y-m-d', $date) . '">';
 	} else {
 		$output = '';
 	}

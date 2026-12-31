@@ -45,11 +45,15 @@ class Response implements \ArrayAccess
 
         $this->request = $request;
 
+        // curl_exec() returns false on failure; keep JSON decoding and __toString() string-safe.
+        $content = is_string($content) ? $content : '';
         $this->content = $content;
 
         try
         {
-            $this->parsedContent = json_decode( $content );
+            // Only JSON objects support the property-based response API on PHP 8.
+            $decoded = json_decode( $content );
+            $this->parsedContent = is_object( $decoded ) ? $decoded : false;
         }
         catch ( \Exception $e )
         {
@@ -214,19 +218,22 @@ class Response implements \ArrayAccess
         return $this->parsedContent && isset( $this->parsedContent->$key );
     }
 
-    public function offsetExists($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetExists(mixed $offset): bool
     {
         return $this->parsedContent && isset( $this->parsedContent->$offset );
     }
 
-    public function offsetGet($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetGet(mixed $offset): mixed
     {
         return $this->parsedContent && isset( $this->parsedContent->$offset )
                 ? $this->parsedContent->$offset
                 : null;
     }
 
-    public function offsetSet($offset, $value)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetSet(mixed $offset, mixed $value): void
     {
         if( $this->parsedContent )
         {
@@ -234,7 +241,8 @@ class Response implements \ArrayAccess
         }
     }
 
-    public function offsetUnset($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetUnset(mixed $offset): void
     {
         if( $this->parsedContent && isset( $this->parsedContent->$offset ) )
         {

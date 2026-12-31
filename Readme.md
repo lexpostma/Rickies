@@ -21,6 +21,15 @@ On Connected at Relay.
 -   💻 [Rickies API](https://rickies.co/api) to fetch who is the current chairmen.
 -   🎄 Supports holiday specials with [The Pickies](https://rickies.co/pickies), including [The Pickies Charter](https://rickies.co/charter) with history, [Triple J Leaderboard](https://rickies.co/3j-leaderboard) with Memoji, and the [archive](https://rickies.co/3j-archive) with custom filters.
 
+<!-- PHP 8.5 migration: document the runtime and offline regression command for deployments. -->
+## PHP runtime and compatibility checks
+
+Run the website on PHP 8.5 with cURL and mbstring enabled. Set the Apache document root to `public_html` and enable the rewrite rules in `.htaccess`. Make `AIRTABLE_API` and `AIRTABLE_BASE` available to the PHP worker. The public website reads from Airtable and requires no MySQL migration.
+
+Set `ENVIRONMENT=test` on staging and `ENVIRONMENT=production` on the live site. This controls indexing, analytics and app icons. Check the rendered archive and category filters with real records after deployment. A successful HTTP status alone can hide a PHP error on a later page of Airtable results.
+
+Run `php tests/php85.php` with PHP 8.5 to lint all PHP files and check the client, helpers, and page rendering. The suite uses synthetic Airtable responses, requires SimpleXML for sitemap validation, and treats all PHP warnings and deprecations as failures. It does not need API credentials or network access.
+
 ## More
 
 -   Read all [about Rickies.co](https://rickies.co/about)

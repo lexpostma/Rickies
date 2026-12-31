@@ -16,7 +16,7 @@ class Request implements \ArrayAccess
      */
     private $airtable;
     /**
-     * @var resource Instance of CURL
+     * @var \CurlHandle|null PHP 8 uses cURL objects instead of resources.
      */
     private $curl;
     /**
@@ -143,30 +143,45 @@ class Request implements \ArrayAccess
         $this->data[ $key ] = $value;
     }
 
-    public function offsetExists($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetExists(mixed $offset): bool
     {
+        // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
+        $offset = $offset ?? '';
         return is_array( $this->data) && isset( $this->data[ $offset ] );
     }
 
-    public function offsetGet($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetGet(mixed $offset): mixed
     {
+        // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
+        $offset = $offset ?? '';
         return is_array( $this->data ) && isset( $this->data[ $offset ] )
             ? $this->data[ $offset ]
             : null;
     }
 
-    public function offsetSet($offset, $value)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetSet(mixed $offset, mixed $value): void
     {
         if( ! is_array( $this->data ) )
         {
             $this->data = [];
         }
 
-        $this->data[ $offset ] = $value;
+        // ArrayAccess passes null for $request[]; append without PHP 8.5's null-key coercion.
+        if ($offset === null) {
+            $this->data[] = $value;
+        } else {
+            $this->data[ $offset ] = $value;
+        }
     }
 
-    public function offsetUnset($offset)
+    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
+    public function offsetUnset(mixed $offset): void
     {
+        // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
+        $offset = $offset ?? '';
         if( is_array( $this->data ) && isset( $this->data[ $offset ] ) )
         {
             unset( $this->data[ $offset ] );

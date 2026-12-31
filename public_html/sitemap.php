@@ -31,9 +31,9 @@ function sitemap_url($url, $date, $priority = '0.5', $frequency = 'monthly')
 	return $output;
 }
 
-header('Content-type: application/xml');
-echo '<' . '?' . 'xml version="1.0" encoding="UTF-8"' . '?' . '>';
-echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+// Delay output until all Airtable requests succeed. A late failure must still be
+// able to send a 503 page without a partial XML document or a headers-sent warning.
+$sitemap = '';
 
 // Data for home, Rickies and filtered Rickies
 $rickies_events__params = [
@@ -44,48 +44,49 @@ $home = $latest = $latest_keynote = $latest_annual = $ungraded_filter = $wwdc_fi
 
 foreach ($rickies_events__array as $event) {
 	if (isset($home)) {
-		echo sitemap_url('/', $event['last_edited'], '0.8');
+		$sitemap .= sitemap_url('/', $event['last_edited'], '0.8');
 		unset($home);
 	}
 
 	if (isset($latest)) {
-		echo sitemap_url('/latest', $event['last_edited'], '0.7');
-		echo sitemap_url('/charities', $event['last_edited'], '0.7');
-		echo sitemap_url('/api', $event['last_edited'], '0.7');
+		$sitemap .= sitemap_url('/latest', $event['last_edited'], '0.7');
+		$sitemap .= sitemap_url('/charities', $event['last_edited'], '0.7');
+		$sitemap .= sitemap_url('/api', $event['last_edited'], '0.7');
 		unset($latest);
 	}
 	if ($event['type'] == 'keynote' && isset($latest_keynote)) {
-		echo sitemap_url('/latest-keynote', $event['last_edited']);
-		echo sitemap_url('/apple-events', $event['last_edited']);
-		echo sitemap_url('/keynote', $event['last_edited'], '0.3');
+		$sitemap .= sitemap_url('/latest-keynote', $event['last_edited']);
+		$sitemap .= sitemap_url('/apple-events', $event['last_edited']);
+		$sitemap .= sitemap_url('/keynote', $event['last_edited'], '0.3');
 		unset($latest_keynote);
 	}
 	if ($event['type'] == 'annual' && isset($latest_annual)) {
-		echo sitemap_url('/latest-annual', $event['last_edited']);
-		echo sitemap_url('/annual', $event['last_edited'], '0.3');
+		$sitemap .= sitemap_url('/latest-annual', $event['last_edited']);
+		$sitemap .= sitemap_url('/annual', $event['last_edited'], '0.3');
 		unset($latest_annual);
 	}
 	if ($event['event_type'] == 'WWDC' && isset($wwdc_filter)) {
-		echo sitemap_url('/wwdc', $event['last_edited'], '0.3');
+		$sitemap .= sitemap_url('/wwdc', $event['last_edited'], '0.3');
 		unset($wwdc_filter);
 	}
 	if ($event['status'] == 'Ungraded' && isset($ungraded_filter)) {
-		echo sitemap_url('/ungraded', $event['last_edited'], '0.4');
+		$sitemap .= sitemap_url('/ungraded', $event['last_edited'], '0.4');
 		unset($ungraded_filter);
 	}
 	if ($event['special'] == 'Pickies' && isset($pickies_filter)) {
-		echo sitemap_url('/pickies', $event['last_edited'], '0.2', 'yearly');
-		echo sitemap_url('/charter', $event['last_edited_rules'], '0.2', 'yearly');
+		$sitemap .= sitemap_url('/pickies', $event['last_edited'], '0.2', 'yearly');
+		// Only the Pickies supply the charter date. The Bill has its own rules below.
+		$sitemap .= sitemap_url('/charter', $event['last_edited_rules'], '0.2', 'yearly');
 		unset($pickies_filter);
 	}
 	if ($event['special'] == 'EUies' && isset($euies_filter)) {
-		echo sitemap_url('/euies', $event['last_edited'], '0.2', 'monthly');
+		$sitemap .= sitemap_url('/euies', $event['last_edited'], '0.2', 'monthly');
 		unset($euies_filter);
 	}
 	if ($event['status'] == 'Ungraded' || $event['status'] == 'Live') {
-		echo sitemap_url('/' . $event['url_name'], $event['last_edited']);
+		$sitemap .= sitemap_url('/' . $event['url_name'], $event['last_edited']);
 	} else {
-		echo sitemap_url('/' . $event['url_name'], $event['last_edited'], '0.4', 'never');
+		$sitemap .= sitemap_url('/' . $event['url_name'], $event['last_edited'], '0.4', 'never');
 	}
 }
 
@@ -95,8 +96,11 @@ $rules__params = [
 	'sort' => $airtable_sorting,
 ];
 include '../includes/data_controllers/rules_data_controller.php';
-echo sitemap_url('/billof', $rules__array[array_key_first($rules__array)][0]['last_edited'], '0.7');
-echo sitemap_url('/charter', $rules__array[array_key_first($rules__array)][0]['last_edited'], '0.7');
+// Empty rule results must not index with array_key_first()'s null result on PHP 8.5.
+if ($rules__array !== []) {
+	$latest_rules = reset($rules__array);
+	$sitemap .= sitemap_url('/billof', $latest_rules[0]['last_edited'], '0.7');
+}
 
 // Host data for /leaderboard
 $hosts_data__params = [
@@ -106,12 +110,11 @@ $hosts_data__params = [
 	'maxRecords' => 1,
 ];
 include '../includes/data_controllers/hosts_data_controller.php';
-echo sitemap_url(
-	'/leaderboard',
-	$hosts_data__array[array_key_first($hosts_data__array)]['last_edited'],
-	'0.7',
-	'always'
-);
+// An empty host response has no first key; avoid PHP 8.5's null-offset deprecation.
+if ($hosts_data__array !== []) {
+	$latest_host = reset($hosts_data__array);
+	$sitemap .= sitemap_url('/leaderboard', $latest_host['last_edited'], '0.7', 'always');
+}
 
 // Host data for /3j-leaderboard
 $hosts_data__params = [
@@ -121,12 +124,11 @@ $hosts_data__params = [
 	'maxRecords' => 1,
 ];
 include '../includes/data_controllers/hosts_data_controller.php';
-echo sitemap_url(
-	'/3j-leaderboard',
-	$hosts_data__array[array_key_first($hosts_data__array)]['last_edited'],
-	'0.2',
-	'always'
-);
+// An empty host response has no first key; avoid PHP 8.5's null-offset deprecation.
+if ($hosts_data__array !== []) {
+	$latest_host = reset($hosts_data__array);
+	$sitemap .= sitemap_url('/3j-leaderboard', $latest_host['last_edited'], '0.2', 'always');
+}
 
 // Picks data for /archive
 $picks_data__params = [
@@ -146,27 +148,33 @@ $picks_data__params = [
 ];
 include '../includes/data_controllers/picks_data_controller.php';
 
-foreach ($picks_data__array[array_key_first($picks_data__array)] as $host => $picks) {
-	if (!empty($picks_data__array[array_key_first($picks_data__array)][$host])) {
-		$pick = $picks_data__array[array_key_first($picks_data__array)][$host][0];
-		break;
+// An empty archive has no first key; PHP 8.5 deprecates using that null as an offset.
+foreach ($picks_data__array as $host_picks) {
+	foreach ($host_picks as $picks) {
+		if (!empty($picks)) {
+			$sitemap .= sitemap_url('/archive', $picks[0]['last_edited'], '0.5', 'weekly');
+			$sitemap .= sitemap_url('/3j-archive', $picks[0]['last_edited'], '0.2', 'monthly');
+			break 2;
+		}
 	}
 }
-echo sitemap_url('/archive', $pick['last_edited'], '0.5', 'weekly');
-echo sitemap_url('/3j-archive', $pick['last_edited'], '0.2', 'monthly');
 
+// Use existing source paths so PHP warnings cannot corrupt the XML sitemap.
 // Date for /about
-$about = max([filemtime('../includes/view_controllers/about_controller.php'), filemtime('../includes/about.html')]);
-echo sitemap_url('/about', date('c', $about), '0.5', 'yearly');
+$about = max([filemtime('../includes/view_controllers/about_controller.php'), filemtime('../includes/views/about.php')]);
+$sitemap .= sitemap_url('/about', date('c', $about), '0.5', 'yearly');
 
 // Date for /trophies
 $trophies = max([
-	filemtime('../includes/view_controllers/trophies-controller.php'),
+	filemtime('../includes/view_controllers/trophies_controller.php'),
 	filemtime('../includes/views/trophies.php'),
 	filemtime('../includes/trophies-magtricky.php'),
-	filemtime('../includes/trophies-tricky.php'),
+	filemtime('../includes/trophies-tricky.html'),
 	filemtime('../includes/trophies-ricky.html'),
 	filemtime('../includes/trophies-others.html'),
 ]);
-echo sitemap_url('/trophies', date('c', $trophies), '0.5', 'yearly');
-echo '</urlset>';
+$sitemap .= sitemap_url('/trophies', date('c', $trophies), '0.5', 'yearly');
+// Send a single complete XML response, independent of PHP's output buffering settings.
+header('Content-type: application/xml');
+echo '<?xml version="1.0" encoding="UTF-8"?>',
+	'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', $sitemap, '</urlset>';

@@ -36,6 +36,11 @@ function pick_filter_element(
 	$categories = [],
 	$rickies_events = []
 ) {
+	// PHP 8.5 deprecates converting false to an array when opening the modal search.
+	// Supply the optional keys as well so default filters do not emit undefined-key warnings.
+	$user_input = (is_array($user_input) ? $user_input : []) + [
+		'search' => [], 'display' => [], 'filter_other' => [], 'filter_categories' => [],
+	];
 	$output = '';
 	if (empty($user_input['search'])) {
 		$user_input['search']['string'] = false;

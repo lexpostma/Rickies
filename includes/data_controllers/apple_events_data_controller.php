@@ -33,7 +33,8 @@ do {
 					'tagline' => check_key('Tagline', $fields),
 					'type' => check_key('Event type', $fields),
 					'label3' =>
-						date_to_string_label(check_key('Keynote date', $fields), false, true, false, '%A %B %e, %Y') .
+						// Custom formats now use date() tokens instead of deprecated strftime() tokens.
+						date_to_string_label(check_key('Keynote date', $fields), false, true, false, 'l F j, Y') .
 						'<br>' .
 						check_key('Rickies name', $fields, false, 0),
 					'url' => '/' . check_key('Rickies URL', $fields, false, 0),

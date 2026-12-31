@@ -90,6 +90,8 @@ switch ($url_view) {
 		}
 		include '../includes/view_controllers/rickies_list_controller.php';
 		$include_subbody = '../includes/views/rickies.php';
+		// Filtered lists are complete here. Falling through would query Airtable twice.
+		break;
 
 	case 'latest':
 	case 'latest-keynote':

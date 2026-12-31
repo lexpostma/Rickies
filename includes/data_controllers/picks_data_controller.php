@@ -65,6 +65,8 @@ do {
 				'amendment' => check_key('Amendment string', $fields),
 				'last_edited' => check_key('Last edit date', $fields),
 				'categories' => check_key('Category', $fields),
+				// Uncategorised picks must also supply an array for the archive's array_intersect().
+				'categories_compare' => [],
 			];
 
 			if ($picks_data__array_temp['categories']) {
@@ -104,11 +106,10 @@ do {
 				$picks_data__array_temp['categories_compare'] = $pick_categories_compare;
 				unset($pick_categories_compare);
 			}
-			// Add pick to array
-			array_push(
-				$picks_data__array[check_key('Type group', $fields)][check_key('Host name', $fields, false, 0)],
-				$picks_data__array_temp
-			);
+			// Keep the predefined order, but let PHP create a list for a guest's first pick.
+			// array_push() would receive null for a host missing from the initial line-up.
+			$picks_data__array[$picks_data__array_temp['type_group']][$picks_data__array_temp['host']][] =
+				$picks_data__array_temp;
 			unset($picks_data__array_temp);
 		}
 	} else {

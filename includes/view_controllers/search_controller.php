@@ -96,17 +96,15 @@ if (isset($_GET['category']) && is_array($_GET['category'])) {
 		// This removes the picks from the array when they don't match any of the category filters
 		foreach ($picks_data__array as $pick_type => $host_picks) {
 			foreach ($host_picks as $host => $picks) {
+				// Uncategorised picks cannot match, and filtered-out guests should not leave
+				// an empty column that prevents the normal “no results” message.
 				foreach ($picks as $pick => $pick_data) {
-					// Compare 2 arrays to see if pick category array have any in common with category filter
-					// Via https://stackoverflow.com/a/8736291
-					$cat_found = count(
-						array_intersect($pick_filter['filter_categories'], $pick_data['categories_compare'])
-					)
-						? true
-						: false;
-					if (!$cat_found) {
+					if (!array_intersect($pick_filter['filter_categories'], $pick_data['categories_compare'])) {
 						unset($picks_data__array[$pick_type][$host][$pick]);
 					}
+				}
+				if (empty($picks_data__array[$pick_type][$host]) && !isset($picks_data__empty[$pick_type][$host])) {
+					unset($picks_data__array[$pick_type][$host]);
 				}
 			}
 		}
@@ -132,101 +130,35 @@ if ($url_view !== 'archive' && $url_view !== '3j-archive') {
 	}
 }
 
-// Define counters and chart data
-// Has to happen separate from getting pick data from Airtable,
-// because the category filtering is also separate
-if (!isset($triple_j)) {
-	$picks_type_count = [
-		'Rickies' => 0,
-		'Flexies' => 0,
-		'EUies' => 0,
-	];
-
-	$picks_chart__array = [
-		'Myke' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-		'Federico' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-		'Stephen' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-	];
-} else {
-	$picks_type_count = [
-		'Pickies' => 0,
-		'Lightning Round' => 0,
-	];
-
-	$picks_chart__array = [
-		'Jason' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-		'John' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-		'James' => [
-			'Correct' => 0,
-			'Wrong' => 0,
-			'Eventually' => 0,
-			'Unknown' => 0,
-		],
-	];
-}
-$picks_chart__array['All'] = [
+// Keep the three regular host charts and the combined chart in their original order.
+// Count guest predictions in All without generating a fifth chart with a missing avatar.
+$chart_hosts = isset($triple_j) ? ['Jason', 'John', 'James'] : ['Myke', 'Federico', 'Stephen'];
+$picks_chart__array = array_fill_keys([...$chart_hosts, 'All'], [
 	'Correct' => 0,
 	'Wrong' => 0,
 	'Eventually' => 0,
 	'Unknown' => 0,
-];
+]);
 
+// Count only the picks left after category filtering, including any guest picks.
+$picks_type_count = array_fill_keys(array_keys($picks_data__empty), 0);
 foreach ($picks_data__array as $type => $hosts) {
 	foreach ($hosts as $host => $picks) {
+		$picks_type_count[$type] += count($picks);
+		$charts = in_array($host, $chart_hosts, true) ? [$host, 'All'] : ['All'];
 		foreach ($picks as $pick) {
-			// Increment the count of this type
-			$picks_type_count[$type]++;
-
-			// Increment the count of this status for this host
-			if (!$pick['status']) {
-				// Status is Unknown
-				$picks_chart__array[$host]['Unknown']++;
-				$picks_chart__array['All']['Unknown']++;
-			} elseif ($pick['status_later']) {
-				// Status is Wrong, but Came true later
-				$picks_chart__array[$host]['Eventually']++;
-				$picks_chart__array['All']['Eventually']++;
-			} elseif ($pick['status'] == 'Correct' && $pick['factor'] == 1) {
-				// Status is Correct, and full points
-				$picks_chart__array[$host]['Correct']++;
-				$picks_chart__array['All']['Correct']++;
-			} elseif ($pick['status'] == 'Correct') {
-				// Status is Correct, but not full points
-				// Count partial points as Correct
-				$picks_chart__array[$host]['Correct'] = $picks_chart__array[$host]['Correct'] + $pick['factor'];
-				$picks_chart__array['All']['Correct'] = $picks_chart__array['All']['Correct'] + $pick['factor'];
-				// Count remaining points as Wrong
-				$picks_chart__array[$host]['Wrong'] = $picks_chart__array[$host]['Wrong'] + 1 - $pick['factor'];
-				$picks_chart__array['All']['Wrong'] = $picks_chart__array['All']['Wrong'] + 1 - $pick['factor'];
-			} else {
-				// Status is Wrong
-				$picks_chart__array[$host]['Wrong']++;
-				$picks_chart__array['All']['Wrong']++;
+			// Apply the same scoring to each chart. A partial result still counts as one pick.
+			foreach ($charts as $chart) {
+				if (!$pick['status']) {
+					$picks_chart__array[$chart]['Unknown']++;
+				} elseif ($pick['status_later']) {
+					$picks_chart__array[$chart]['Eventually']++;
+				} elseif ($pick['status'] == 'Correct') {
+					$picks_chart__array[$chart]['Correct'] += $pick['factor'];
+					$picks_chart__array[$chart]['Wrong'] += 1 - $pick['factor'];
+				} else {
+					$picks_chart__array[$chart]['Wrong']++;
+				}
 			}
 		}
 	}
