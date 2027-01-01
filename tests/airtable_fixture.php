@@ -25,7 +25,8 @@ function curl_exec($curl)
     if ($table === ($GLOBALS['failed_table'] ?? null)) return false;
     if (in_array($table, $GLOBALS['empty_tables'] ?? [], true)) return '{"records":[]}';
 
-    $fields = match ($table) {
+    // Use a lookup table so PHP 7.4 and 8.5 render exactly the same synthetic records.
+    $tables = [
         'Rickies' => [
             'Name' => 'Keynote Rickies, June 2024', 'Name (short)' => 'WWDC 2024',
             'Rickies type' => 'keynote', 'Event type' => ['WWDC'], 'Special' => 'Rickies',
@@ -69,8 +70,8 @@ function curl_exec($curl)
         'Pick categories' => [
             'Name' => 'Mac', 'Name (web)' => 'mac', 'Group L1' => 'Hardware', 'Group L1 emoji' => '💻',
         ],
-        default => null,
-    };
+    ];
+    $fields = $tables[$table] ?? null;
 
     // Model a guest like the one in September 2024 and omit optional categories
     // to check both edge cases alongside a regular host.

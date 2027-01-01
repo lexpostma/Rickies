@@ -1,7 +1,7 @@
 <?php
 
 // Regression suite: fail on every PHP warning/deprecation and use offline Airtable fixtures.
-// Run with PHP 8.5: php tests/php85.php. No API credentials or network access are required.
+// Run with both PHP 7.4 and PHP 8.5: php tests/php85.php. No API credentials or network access are required.
 error_reporting(E_ALL);
 set_error_handler(function ($severity, $message, $file, $line) {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -19,6 +19,13 @@ function expect($condition, $message)
     if (!$condition) {
         throw new RuntimeException($message);
     }
+}
+
+// Keep string checks local to the tests. Global PHP 8 polyfills could hide
+// accidental use of unsupported functions in the site when testing PHP 7.4.
+function testContains($text, $fragment)
+{
+    return strpos($text, $fragment) !== false;
 }
 
 // Each page needs a fresh process because controllers define functions and may exit on redirects.
@@ -40,21 +47,21 @@ if (($argv[1] ?? '') === '--page') {
         $GLOBALS['failed_table'] = 'Rules';
     }
     // All three latest aliases redirect, while filtered lists render directly.
-    $status = str_ends_with($page, 'unavailable') ? 503 : (str_starts_with($page, 'latest') ? 302 : 200);
-    if (str_starts_with($page, 'error-')) $status = (int) substr($page, 6);
+    $status = in_array($page, ['unavailable', 'sitemap-unavailable'], true) ? 503 : (strpos($page, 'latest') === 0 ? 302 : 200);
+    if (strpos($page, 'error-') === 0) $status = (int) substr($page, 6);
     register_shutdown_function(function () use ($status) {
         if (error_get_last() !== null || (http_response_code() ?: 200) !== $status) {
             fwrite(STDERR, "Unexpected PHP error or HTTP status.\n");
             exit(1);
         }
     });
-    if (str_starts_with($page, 'error-')) {
+    if (strpos($page, 'error-') === 0) {
         // Match the working directory used when the web server executes an error endpoint.
         chdir($root . '/public_html/error');
         require $status . '.php';
     } elseif ($page === 'chairmen-json') {
         require $root . '/includes/api/chairmen.php';
-    } elseif ($page === 'manifest' || str_starts_with($page, 'sitemap')) {
+    } elseif ($page === 'manifest' || strpos($page, 'sitemap') === 0) {
         require ($page === 'manifest' ? 'manifest' : 'sitemap') . '.php';
     } else {
         require 'index.php';
@@ -77,7 +84,8 @@ expect(date_to_string_label('today', 'air') === 'Airs today', 'Today label chang
 expect(date_to_string_label('yesterday', 'air') === 'Aired yesterday', 'Yesterday label changed.');
 expect(date_to_string_label('tomorrow', 'air') === 'Airs tomorrow', 'Tomorrow label changed.');
 expect(date_to_string_label('2024-06-05', 'air') === 'Aired on June 5, 2024', 'Past label changed.');
-expect(str_starts_with(date_to_string_label('+7 days', 'air'), 'Airs on '), 'Future label changed.');
+// Compare the prefix position strictly because zero means a match at the start.
+expect(strpos(date_to_string_label('+7 days', 'air'), 'Airs on ') === 0, 'Future label changed.');
 foreach ([null, false, '', 'invalid date'] as $date) expect(date_to_string_label($date) === '', 'Missing date rendered an epoch date.');
 expect(date_to_string_label(0, false, false, false, 'Y-m-d', false) === '1970-01-01', 'Explicit epoch timestamp lost.');
 expect(markdown(null) === '', 'Null Markdown was not normalized.');
@@ -88,7 +96,7 @@ expect(check_key(null, []) === false, 'Null key needs default.');
 expect(check_key('value', ['value' => null], 0) === 0, 'Null field needs default.');
 expect(check_key('value', ['value' => 0], 1) === 0, 'Zero field lost.');
 expect(check_key('value', ['value' => false], true) === false, 'False field lost.');
-expect(str_contains(pick_filter_element(), 'pick_filter_form'), 'Default search modal did not render.');
+expect(testContains(pick_filter_element(), 'pick_filter_form'), 'Default search modal did not render.');
 
 // Exercise the actual ArrayAccess implementations and pagination, including append and null keys.
 $request = $airtable->getContent('Rickies');
@@ -120,7 +128,7 @@ foreach ($files as $file) {
     $process = proc_open([PHP_BINARY, '-d', 'error_reporting=-1', '-l', $file->getPathname()], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
     foreach ($pipes as $pipe) fclose($pipe);
-    expect(proc_close($process) === 0 && !str_contains($output, 'Deprecated'), 'Lint failed: ' . $output);
+    expect(proc_close($process) === 0 && !testContains($output, 'Deprecated'), 'Lint failed: ' . $output);
     $linted++;
 }
 
@@ -146,32 +154,32 @@ foreach ($cases as [$page, $query]) {
     expect(proc_close($process) === 0 && $errors === '', $page . ' failed: ' . $errors);
     // Verify the visible guest list and the combined score, not just a successful status.
     if ($page === 'archive' && $query === 'category[]=iphone') {
-        expect(str_contains($output, 'No predictions match these filters.'), 'Filtered guests left empty results.');
+        expect(testContains($output, 'No predictions match these filters.'), 'Filtered guests left empty results.');
     } elseif (in_array($page, ['archive', '3j-archive', 'wwdc-2024'], true)) {
-        expect(str_contains($output, 'Apple announces a new Mac'), $page . ' lost the fixture pick.');
+        expect(testContains($output, 'Apple announces a new Mac'), $page . ' lost the fixture pick.');
     }
     if ($page === 'archive' && $query === '') {
-        expect(str_contains($output, 'A guest prediction'), 'Guest prediction missing.');
+        expect(testContains($output, 'A guest prediction'), 'Guest prediction missing.');
         expect(substr_count($output, 'class="host with_chart"') === 4, 'Guest has no separate avatar or chart.');
-        expect(str_contains($output, 'data: [1.5,0.5,0,0]'), 'Combined chart lost guest or fractional scores.');
+        expect(testContains($output, 'data: [1.5,0.5,0,0]'), 'Combined chart lost guest or fractional scores.');
     } elseif ($page === 'archive' && $query === 'category[]=mac') {
-        expect(!str_contains($output, 'rickies_chatgpt'), 'Uncategorised guest survived category filter.');
-        expect(str_contains($output, 'data: [0.5,0.5,0,0]'), 'Filtered score changed.');
+        expect(!testContains($output, 'rickies_chatgpt'), 'Uncategorised guest survived category filter.');
+        expect(testContains($output, 'data: [0.5,0.5,0,0]'), 'Filtered score changed.');
     }
     if ($page === 'manifest' || $page === 'chairmen-json') {
         expect(is_array(json_decode($output, true, 512, JSON_THROW_ON_ERROR)), $page . ' emitted invalid JSON.');
     } elseif ($page === 'sitemap-unavailable') {
         // An HTML error response should never be prefixed with a partial sitemap.
-        expect(str_contains($output, 'Service Unavailable') && !str_contains($output, '<urlset'), 'Mixed XML and HTML.');
-    } elseif (str_starts_with($page, 'sitemap')) {
+        expect(testContains($output, 'Service Unavailable') && !testContains($output, '<urlset'), 'Mixed XML and HTML.');
+    } elseif (strpos($page, 'sitemap') === 0) {
         // Each page gets one canonical location even when both sets of rules are present.
         $xml = simplexml_load_string($output);
         expect($xml !== false, 'Sitemap emitted invalid XML.');
         $locations = array_map('strval', $xml->xpath('//*[local-name()="loc"]'));
         expect(count(array_unique($locations)) === count($locations), 'Duplicate sitemap location.');
         if ($page === 'sitemap') expect(in_array('http://rickies.test/charter', $locations, true), 'Missing charter.');
-    } elseif (!str_starts_with($page, 'latest')) {
-        expect(str_contains($output, '<html'), $page . ' did not render HTML.');
+    } elseif (strpos($page, 'latest') !== 0) {
+        expect(testContains($output, '<html'), $page . ' did not render HTML.');
     }
 }
 echo 'Passed on PHP ' . PHP_VERSION . ': ' . $linted . ' files linted, helper/client regressions, and ' . count($cases) . " page scenarios.\n";

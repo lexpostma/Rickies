@@ -218,22 +218,24 @@ class Response implements \ArrayAccess
         return $this->parsedContent && isset( $this->parsedContent->$key );
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetExists(mixed $offset): bool
+    // Leave ArrayAccess parameters untyped: PHP 7.4 treats mixed as a class name.
+    // The bool and void return types are supported by both runtimes.
+    public function offsetExists($offset): bool
     {
         return $this->parsedContent && isset( $this->parsedContent->$offset );
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetGet(mixed $offset): mixed
+    // Reads can return any value. PHP 7.4 sees the attribute as a comment, while
+    // PHP 8.5 accepts the missing mixed return type for this method alone.
+    #[\ReturnTypeWillChange]
+    public function offsetGet($offset)
     {
         return $this->parsedContent && isset( $this->parsedContent->$offset )
                 ? $this->parsedContent->$offset
                 : null;
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetSet(mixed $offset, mixed $value): void
+    public function offsetSet($offset, $value): void
     {
         if( $this->parsedContent )
         {
@@ -241,8 +243,7 @@ class Response implements \ArrayAccess
         }
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetUnset(mixed $offset): void
+    public function offsetUnset($offset): void
     {
         if( $this->parsedContent && isset( $this->parsedContent->$offset ) )
         {

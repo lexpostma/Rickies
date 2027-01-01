@@ -16,7 +16,7 @@ class Request implements \ArrayAccess
      */
     private $airtable;
     /**
-     * @var \CurlHandle|null PHP 8 uses cURL objects instead of resources.
+     * @var resource|\CurlHandle|null cURL returns a resource on PHP 7.4 and an object on PHP 8.
      */
     private $curl;
     /**
@@ -143,16 +143,19 @@ class Request implements \ArrayAccess
         $this->data[ $key ] = $value;
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetExists(mixed $offset): bool
+    // Leave ArrayAccess parameters untyped: PHP 7.4 treats mixed as a class name.
+    // The bool and void return types are supported by both runtimes.
+    public function offsetExists($offset): bool
     {
         // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
         $offset = $offset ?? '';
         return is_array( $this->data) && isset( $this->data[ $offset ] );
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetGet(mixed $offset): mixed
+    // Reads can return any value. PHP 7.4 sees the attribute as a comment, while
+    // PHP 8.5 accepts the missing mixed return type for this method alone.
+    #[\ReturnTypeWillChange]
+    public function offsetGet($offset)
     {
         // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
         $offset = $offset ?? '';
@@ -161,8 +164,7 @@ class Request implements \ArrayAccess
             : null;
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetSet(mixed $offset, mixed $value): void
+    public function offsetSet($offset, $value): void
     {
         if( ! is_array( $this->data ) )
         {
@@ -177,8 +179,7 @@ class Request implements \ArrayAccess
         }
     }
 
-    // Match the PHP 8 ArrayAccess contract to avoid return-type deprecations on PHP 8.5.
-    public function offsetUnset(mixed $offset): void
+    public function offsetUnset($offset): void
     {
         // Preserve the historical empty-string key without PHP 8.5's implicit null conversion.
         $offset = $offset ?? '';
